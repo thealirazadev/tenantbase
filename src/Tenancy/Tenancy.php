@@ -3,12 +3,16 @@
 namespace TenantBase\Tenancy;
 
 use Closure;
+use Illuminate\Cache\Repository as CacheRepository;
+use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
+use TenantBase\Tenancy\Cache\TenantCacheStore;
 use TenantBase\Tenancy\Exceptions\MissingTenantContext;
 use Throwable;
 
@@ -156,6 +160,24 @@ class Tenancy
                 $this->resetSetting(self::BYPASS_GUC, $previous ? '1' : '');
             }
         }
+    }
+
+    /**
+     * The active tenant's cache: the given store (the default when null) with
+     * every key and lock name prefixed by t{id}:. Tenant data never goes
+     * through the unprefixed store, and with no tenant there is no cache to
+     * hand out, so a context-less caller fails here rather than sharing keys.
+     * The repository stays bound to the tenant active when it was created.
+     */
+    public function cache(?string $store = null): Repository
+    {
+        if ($this->tenant === null) {
+            throw MissingTenantContext::forQuery('the tenant cache');
+        }
+
+        return new CacheRepository(
+            new TenantCacheStore(Cache::store($store)->getStore(), 't'.$this->id().':'),
+        );
     }
 
     /**
