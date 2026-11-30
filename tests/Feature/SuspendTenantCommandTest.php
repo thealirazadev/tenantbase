@@ -34,14 +34,15 @@ it('suspends a tenant addressed by id', function (): void {
 });
 
 it('prefers an exact numeric slug over an id', function (): void {
-    $numeric = Tenant::factory()->create(['slug' => '2024']);
+    // "007" is a valid slug and also reads as id 7: the slug must win.
     $other = Tenant::factory()->create();
-    $other->forceFill(['id' => 2024])->save();
+    $key = str_pad((string) $other->id, 3, '0', STR_PAD_LEFT);
+    $numeric = Tenant::factory()->create(['slug' => $key]);
 
-    $this->artisan('tenant:suspend', ['tenant' => '2024'])->assertSuccessful();
+    $this->artisan('tenant:suspend', ['tenant' => $key])->assertSuccessful();
 
     expect($numeric->refresh()->isSuspended())->toBeTrue()
-        ->and(Tenant::find(2024)->isSuspended())->toBeFalse();
+        ->and($other->refresh()->isSuspended())->toBeFalse();
 });
 
 it('keeps the original timestamp when suspended twice', function (): void {
