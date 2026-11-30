@@ -24,7 +24,10 @@ transaction mode. `activate()` refuses to run outside a transaction, so `SetTena
 one per tenant request. The trade-off is accepted on purpose: no streaming or long-poll endpoints
 under tenant context, and application code uses nested `DB::transaction()` savepoints rather than
 top-level commits. `runAs()` and `withoutTenancy()` open their own transaction when called from a
-queue worker or Artisan, where none exists.
+queue worker or Artisan, where none exists. Inside an existing transaction `runAs()` runs its
+callback in a savepoint, so a failed callback undoes only its own writes and leaves the caller's
+transaction usable; without it, one database error in the callback aborted the whole enclosing
+transaction.
 
 ## 3. A failed request never commits, even when no exception escapes
 

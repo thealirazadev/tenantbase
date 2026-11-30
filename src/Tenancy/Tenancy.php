@@ -79,38 +79,25 @@ class Tenancy
 
     /**
      * Run a callback in another tenant's context, restoring the previous one.
-     * Opens a transaction when the caller has none (queue workers, artisan).
+     *
+     * The callback always runs in its own transaction: a real one when the
+     * caller has none (queue workers, artisan), a savepoint otherwise. Either
+     * way a failure undoes exactly the callback's writes and the setting it
+     * made, and an enclosing transaction stays usable after a database error.
      */
     public function runAs(Model $tenant, Closure $callback): mixed
     {
         $previous = $this->tenant;
-        $ownsTransaction = $this->connection()->transactionLevel() === 0;
-
-        if ($ownsTransaction) {
-            $this->connection()->beginTransaction();
-        }
 
         try {
-            $this->activate($tenant);
-            $result = $callback();
+            return $this->connection()->transaction(function () use ($tenant, $callback): mixed {
+                $this->activate($tenant);
 
-            if ($ownsTransaction) {
-                $this->connection()->commit();
-            }
-
-            return $result;
-        } catch (Throwable $e) {
-            if ($ownsTransaction) {
-                $this->connection()->rollBack();
-            }
-
-            throw $e;
+                return $callback();
+            });
         } finally {
             $this->tenant = $previous;
-
-            if (! $ownsTransaction) {
-                $this->resetSetting(self::TENANT_GUC, (string) ($previous?->getKey() ?? ''));
-            }
+            $this->resetSetting(self::TENANT_GUC, (string) ($previous?->getKey() ?? ''));
         }
     }
 
