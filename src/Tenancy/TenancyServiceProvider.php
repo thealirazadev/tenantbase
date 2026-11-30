@@ -11,12 +11,19 @@ use TenantBase\Tenancy\Console\CreateTenantCommand;
 use TenantBase\Tenancy\Http\Middleware\EnsureMembership;
 use TenantBase\Tenancy\Http\Middleware\ResolveTenant;
 use TenantBase\Tenancy\Http\Middleware\SetTenantContext;
+use TenantBase\Tenancy\Jobs\QueueTenancy;
 
 class TenancyServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
         $this->app->singleton(Tenancy::class);
+        $this->app->singleton(QueueTenancy::class);
+
+        // Stamp tenant jobs on push and reset context between worker jobs.
+        $this->callAfterResolving('queue', function (): void {
+            $this->app->make(QueueTenancy::class)->register($this->app->make('events'));
+        });
     }
 
     public function boot(Router $router): void
