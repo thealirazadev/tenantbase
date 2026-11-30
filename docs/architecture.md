@@ -191,7 +191,8 @@ address per tenant; re-inviting revokes the old row first.
 `id` bigint PK, `tenant_id` bigint FK → tenants.id, `resource` string enum (`projects` |
 `members`), `value` bigint default 0 with check constraint `value >= 0`. Index: unique
 `(tenant_id, resource)`. Rows are provisioned at tenant creation (`projects` 0, `members` 1),
-so the guarded UPDATE below can rely on the row existing.
+so the guarded UPDATE below can rely on the row existing; the migration that creates the table
+backfills real counts for tenants that already existed, each counted under its own context.
 
 ### usage_rollups (RLS) - monthly history plus live api_calls quota
 `id` bigint PK, `tenant_id` bigint FK → tenants.id, `resource` string enum (`api_calls` |
@@ -220,6 +221,11 @@ Zero affected rows means the limit is reached (or the counter row is missing, a
 provisioning-invariant violation, logged as such): the request fails with `plan_limit_reached`
 and rolls back. The row lock taken by the UPDATE serializes concurrent creators. Deletion
 decrements with the mirror-image guarded UPDATE (`AND value > 0`) in the deleting transaction.
+`TenantBase\Tenancy\UsageMeter` owns these statements. A controller that turns a failure into
+a redirect (so the request transaction still commits) wraps the increment and the guarded insert
+in one `DB::transaction()` savepoint, so a failed insert also returns its slot. A tenant whose
+plan is no longer in `config/plans.php` gets the default plan's limits, logged as
+`usage.unknown_plan`, never unlimited.
 
 **Monthly quota** (`api_calls`) - one upsert in the metering middleware:
 
