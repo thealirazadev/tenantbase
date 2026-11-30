@@ -40,15 +40,19 @@ return [
     |--------------------------------------------------------------------------
     |
     | A slug is one DNS label: lowercase letters, digits and hyphens, starting
-    | with a letter or digit. Reserved labels are refused so a workspace can
-    | never shadow an infrastructure hostname.
+    | and ending with a letter or digit (RFC 1123). Hyphens in the third and
+    | fourth positions are refused: that shape is reserved for encoded IDN
+    | labels (RFC 5891), and "xn--" slugs would let a workspace display as a
+    | look-alike Unicode name in the address bar. \z instead of $ so a
+    | trailing newline cannot slip through. Reserved labels are refused so a
+    | workspace can never shadow an infrastructure hostname.
     |
     */
 
     'slug' => [
         'min' => 3,
         'max' => 32,
-        'pattern' => '/^[a-z0-9][a-z0-9-]*$/',
+        'pattern' => '/^(?!..--)[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\z/',
         'reserved' => [
             'admin',
             'api',

@@ -48,7 +48,7 @@ it('rejects malformed slugs', function (string $slug): void {
     $this->actingAs($this->user)
         ->post('/tenants', ['name' => 'Acme Inc', 'slug' => $slug])
         ->assertSessionHasErrors('slug');
-})->with(['ab', '-acme', 'acme.inc', 'ACME_INC', str_repeat('a', 33)]);
+})->with(['ab', '-acme', 'acme-', 'xn--pple-43d', 'acme.inc', 'ACME_INC', str_repeat('a', 33)]);
 
 it('leaves nothing behind when the owner membership cannot be written', function (): void {
     $ghost = User::factory()->make();

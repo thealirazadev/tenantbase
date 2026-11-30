@@ -59,7 +59,7 @@ it('refuses a reserved or duplicate slug', function (string $slug): void {
     ])->assertFailed();
 
     expect(Tenant::where('slug', $slug)->count())->toBeLessThan(2);
-})->with(['www', 'taken']);
+})->with(['www', 'taken', 'acme-', 'xn--80ak6aa92e']);
 
 it('refuses an owner email with no account', function (): void {
     $this->artisan('tenant:create', [
