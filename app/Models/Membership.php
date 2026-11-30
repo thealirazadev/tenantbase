@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use TenantBase\Tenancy\BelongsToTenant;
+use TenantBase\Tenancy\UsageMeter;
 
 /**
  * @property int $id
@@ -72,6 +73,7 @@ class Membership extends Model
         }
 
         $this->delete();
+        app(UsageMeter::class)->decrement('members');
     }
 
     /**

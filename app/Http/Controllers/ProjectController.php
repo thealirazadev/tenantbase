@@ -6,12 +6,17 @@ use App\Http\Requests\ProjectRequest;
 use App\Models\Project;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use TenantBase\Tenancy\Exceptions\PlanLimitExceeded;
+use TenantBase\Tenancy\UsageMeter;
 
 class ProjectController extends Controller
 {
+    public function __construct(private readonly UsageMeter $meter) {}
+
     public function index(): View
     {
         $projects = Project::query()->with('creator')->orderBy('name')->paginate(25);
@@ -28,7 +33,18 @@ class ProjectController extends Controller
     {
         $project = new Project($request->validated());
         $project->created_by = $request->user()->getAuthIdentifier();
-        $this->saveUnique($project);
+
+        try {
+            // One savepoint around the slot and the row it pays for: a failed
+            // insert must give the slot back, because the request itself still
+            // commits when it ends in a redirect.
+            DB::transaction(function () use ($project): void {
+                $this->meter->increment('projects');
+                $this->saveUnique($project);
+            });
+        } catch (PlanLimitExceeded $e) {
+            return redirect('/projects')->with('error', $e->getMessage());
+        }
 
         return redirect('/projects')->with('status', 'Project created.');
     }
@@ -49,7 +65,11 @@ class ProjectController extends Controller
     public function destroy(Project $project): RedirectResponse
     {
         Gate::authorize('delete', $project);
-        $project->delete();
+
+        DB::transaction(function () use ($project): void {
+            $project->delete();
+            $this->meter->decrement('projects');
+        });
 
         return redirect('/projects')->with('status', 'Project deleted.');
     }
