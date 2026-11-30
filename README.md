@@ -20,8 +20,8 @@ developer ergonomics; the database is the net that cannot be forgotten.
 
 ## Features
 
-Built today: isolation, tenants, projects, roles, and members. Invitations, metering, the JSON
-API, and the tenant-aware cache and queues are designed in `docs/architecture.md` and
+Built today: isolation, tenants, projects, roles, members, and the tenant operator commands.
+Invitations, metering, the JSON API, and the tenant-aware cache and queues are designed in `docs/architecture.md` and
 `docs/api-contracts.md` but not yet built; see Status below.
 
 - Double-enforced isolation: `BelongsToTenant` global scope plus RLS policies keyed to a
@@ -41,8 +41,8 @@ API, and the tenant-aware cache and queues are designed in `docs/architecture.md
 - A logged, greppable `withoutTenancy()` escape hatch for landlord queries, read-only for
   tenant data by construction.
 - Demo `projects` resource (web CRUD and JSON API) exercising every net, limit, and role.
-- Artisan tooling: `tenant:create`, `tenant:run`, `tenant:usage` (with reconcile),
-  `tenant:suspend`/`unsuspend`, and a scheduled monthly usage rollup.
+- Artisan tooling: `tenant:create`, `tenant:run`, `tenant:suspend`/`unsuspend`, and (planned)
+  `tenant:usage` with reconcile plus a scheduled monthly usage rollup.
 - A test suite whose flagship proves isolation with raw SQL, bypassing Eloquent entirely.
 
 ## Stack
@@ -94,6 +94,15 @@ to a slug of the name and `--plan` to `plans.default`:
 php artisan tenant:create "Acme Inc" --slug=acme --plan=free --owner-email=ada@example.com
 ```
 
+Run any artisan command inside one tenant's context (one transaction, rolled back unless the
+command exits 0). Put the wrapped command after `--` when it takes options:
+
+```bash
+php artisan tenant:run acme -- db:seed --class=DemoSeeder
+php artisan tenant:suspend acme      # workspace answers 403 tenant_suspended; data untouched
+php artisan tenant:unsuspend acme
+```
+
 ## Documentation
 
 | File | Contents |
@@ -108,9 +117,9 @@ php artisan tenant:create "Acme Inc" --slug=acme --plan=free --owner-email=ada@e
 
 Built: the PostgreSQL foundation, central auth, tenant resolution and context, `memberships`
 and `projects` under row-level security, the Eloquent scope and route-binding check, atomic
-provisioning, `tenant:create`, project CRUD, role policies, the members screen with the
+provisioning, `tenant:create`, `tenant:run`, `tenant:suspend` / `tenant:unsuspend`, project CRUD, role policies, the members screen with the
 last-owner guard, and the raw SQL isolation proof.
 
 Not built yet: invitations, usage metering, the JSON API, tenant-aware queues and cache, and the
-remaining operator commands (`tenant:run`, `tenant:usage`, `tenant:suspend`, the usage rollup).
+metering commands (`tenant:usage`, the usage rollup).
 Their design is in `docs/architecture.md` and `docs/api-contracts.md`.
