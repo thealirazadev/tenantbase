@@ -58,3 +58,52 @@ it('sends guests to the central login screen', function (): void {
     $this->get('http://acme.tenantbase.test/')
         ->assertRedirect('http://tenantbase.test/login');
 });
+
+it('accepts an X-Tenant header that agrees with the subdomain', function (string $header): void {
+    $tenant = Tenant::factory()->create(['slug' => 'acme', 'name' => 'Acme Inc']);
+    app(Tenancy::class)->runAs($tenant, fn () => Membership::factory()->owner()->create([
+        'tenant_id' => $tenant->id,
+        'user_id' => $this->user->id,
+    ]));
+
+    $this->actingAs($this->user)
+        ->get('http://acme.tenantbase.test/', ['X-Tenant' => $header])
+        ->assertOk()
+        ->assertSee('Acme Inc');
+})->with(['acme', 'ACME', ' acme ', '']);
+
+it('refuses a request whose X-Tenant header names another tenant', function (): void {
+    $acme = Tenant::factory()->create(['slug' => 'acme']);
+    $globex = Tenant::factory()->create(['slug' => 'globex']);
+
+    // A member of both, so a guess either way would have served data.
+    foreach ([$acme, $globex] as $tenant) {
+        app(Tenancy::class)->runAs($tenant, fn () => Membership::factory()->owner()->create([
+            'tenant_id' => $tenant->id,
+            'user_id' => $this->user->id,
+        ]));
+    }
+
+    $this->actingAs($this->user)
+        ->getJson('http://acme.tenantbase.test/', ['X-Tenant' => 'globex'])
+        ->assertStatus(400)
+        ->assertExactJson([
+            'error' => [
+                'code' => 'tenant_mismatch',
+                'message' => 'The X-Tenant header names a different workspace than the address.',
+            ],
+        ]);
+
+    $this->actingAs($this->user)
+        ->get('http://acme.tenantbase.test/', ['X-Tenant' => 'globex'])
+        ->assertStatus(400);
+});
+
+it('refuses a mismatched header even when the header names no tenant', function (): void {
+    Tenant::factory()->create(['slug' => 'acme']);
+
+    $this->actingAs($this->user)
+        ->getJson('http://acme.tenantbase.test/', ['X-Tenant' => 'nosuchtenant'])
+        ->assertStatus(400)
+        ->assertJsonPath('error.code', 'tenant_mismatch');
+});

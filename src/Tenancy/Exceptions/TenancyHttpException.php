@@ -27,6 +27,11 @@ class TenancyHttpException extends HttpException
         return new self(403, 'tenant_suspended', 'This workspace is suspended. Contact your administrator.');
     }
 
+    public static function tenantMismatch(): self
+    {
+        return new self(400, 'tenant_mismatch', 'The X-Tenant header names a different workspace than the address.');
+    }
+
     public static function forbidden(): self
     {
         return new self(403, 'forbidden', 'You are not a member of this workspace.');
