@@ -12,7 +12,8 @@ ResolveTenant      central domain → central routes; one subdomain label → te
 SetTenantContext   DB::beginTransaction()  (the request transaction)
                    select set_config('app.tenant_id', ?, true)   (SET LOCAL semantics)
                    bind Tenancy::$tenant   (Eloquent scope + cache prefix read this)
-                   after $next(): commit, or rollBack on exception; then reset context
+                   after $next(): commit a < 400 response with no handled exception,
+                   otherwise rollBack (opt-in keep for 4xx); then reset context
         ▼
 EnsureMembership   user has a memberships row for this tenant → role bound; else 403
         ▼
