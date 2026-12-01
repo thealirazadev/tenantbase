@@ -88,6 +88,16 @@ runs the job, commits or rolls back, deactivates. **Artisan**: `tenant:run {tena
 wraps any artisan command in the same activate-in-transaction envelope; the wrapped command
 holds one transaction for its whole run, acceptable for operator tasks.
 
+**Dispatch and the request transaction.** A job dispatched during a tenant request is created
+inside the request's transaction. On the default `database` queue the `jobs` row is written in
+that same transaction, so it becomes visible only on commit and vanishes on a 5xx rollback;
+this connection pushes immediately (`after_commit` false) and gets outbox semantics for free.
+Brokers outside PostgreSQL (`redis`, `sqs`, `beanstalkd`) set `after_commit` true: the push
+waits for the commit and is dropped on rollback, otherwise a worker could run the job before
+its rows are visible, or for work that never happened. A `database` queue pointed at another
+connection (`DB_QUEUE_CONNECTION`) is not covered by the request transaction and defers too.
+`sync` stays immediate because it runs the job inline, inside the active tenant context.
+
 ## The three nets
 
 1. **Eloquent global scope** (`BelongsToTenant`): adds `where tenant_id = ?` to every query,

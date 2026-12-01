@@ -27,6 +27,17 @@ return [
     | Drivers: "sync", "database", "beanstalkd", "sqs", "redis",
     |          "deferred", "background", "failover", "null"
     |
+    | after_commit: every tenant request runs inside one database transaction
+    | (SetTenantContext), and it rolls back on a 5xx. A broker outside
+    | PostgreSQL (redis, sqs, beanstalkd) must not see a job before that
+    | transaction commits, or a worker can run it before the rows it needs
+    | are visible, or run it for work that was rolled back. Those connections
+    | push after commit. The database queue on the app's own connection
+    | writes the job row inside the same transaction, so it commits or rolls
+    | back with the work that dispatched it and needs no deferral; on a
+    | separate connection (DB_QUEUE_CONNECTION) it waits for the commit too.
+    | sync runs the job inline, inside the tenant context, and must not wait.
+    |
     */
 
     'connections' => [
@@ -41,7 +52,7 @@ return [
             'table' => env('DB_QUEUE_TABLE', 'jobs'),
             'queue' => env('DB_QUEUE', 'default'),
             'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 90),
-            'after_commit' => false,
+            'after_commit' => ! in_array(env('DB_QUEUE_CONNECTION'), [null, '', env('DB_CONNECTION', 'pgsql')], true),
         ],
 
         'beanstalkd' => [
@@ -50,7 +61,7 @@ return [
             'queue' => env('BEANSTALKD_QUEUE', 'default'),
             'retry_after' => (int) env('BEANSTALKD_QUEUE_RETRY_AFTER', 90),
             'block_for' => 0,
-            'after_commit' => false,
+            'after_commit' => true,
         ],
 
         'sqs' => [
@@ -61,7 +72,7 @@ return [
             'queue' => env('SQS_QUEUE', 'default'),
             'suffix' => env('SQS_SUFFIX'),
             'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
-            'after_commit' => false,
+            'after_commit' => true,
         ],
 
         'redis' => [
@@ -70,7 +81,7 @@ return [
             'queue' => env('REDIS_QUEUE', 'default'),
             'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 90),
             'block_for' => null,
-            'after_commit' => false,
+            'after_commit' => true,
         ],
 
         'deferred' => [
