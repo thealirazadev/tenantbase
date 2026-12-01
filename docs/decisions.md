@@ -28,10 +28,17 @@ queue worker or Artisan, where none exists.
 
 ## 3. A failed request never commits, even when no exception escapes
 
-Laravel's router converts an uncaught exception into a 5xx response before outer middleware sees
+Laravel's router converts an uncaught exception into a response before outer middleware sees
 it, so a `catch` block in `SetTenantContext` alone would have committed the partial work of a
-failed request. The middleware therefore rolls back whenever the response status is 500 or
-higher, and still rolls back on any exception that does escape the pipeline.
+failed request. The status code alone is not enough either: an earlier version rolled back only
+on 5xx, so a controller that wrote a row and then failed validation (422, or a 302 back to the
+form) or authorization (403) committed the row. The middleware now commits only a response
+below 400 that carries no handled exception (Laravel attaches it with `withException()`), rolls
+back everything else, and still rolls back on any exception that does escape the pipeline.
+
+A write that must survive a client error, such as a failed-attempt counter, opts in per request
+with `SetTenantContext::keepWritesOnClientError($request)`. That keeps 4xx and handled
+validation or authorization failures; a 5xx still rolls back.
 
 ## 4. Context cleanup never replaces the real error
 
