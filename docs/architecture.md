@@ -145,7 +145,7 @@ are `ON DELETE CASCADE`. "RLS" marks tenant-owned tables carrying the canonical 
 |---|---|---|
 | id | bigint PK | the value stored in `app.tenant_id` |
 | name | string | display name |
-| slug | string(32), unique | subdomain label: `[a-z0-9][a-z0-9-]*`, 3-32 chars, reserved list in config |
+| slug | string(32), unique | subdomain label: one RFC 1123 DNS label (`[a-z0-9-]`, no leading or trailing hyphen, no `--` in positions 3-4), 3-32 chars, reserved list in config |
 | plan | string, default `free` | key into `config/plans.php`; no billing attached |
 | suspended_at | datetime, nullable | suspended tenants resolve to 403; their jobs fail permanently |
 | timestamps | | |

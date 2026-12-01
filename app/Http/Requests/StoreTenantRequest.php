@@ -41,7 +41,7 @@ class StoreTenantRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'slug.regex' => 'Use lowercase letters, digits and hyphens only, starting with a letter or digit.',
+            'slug.regex' => 'Use lowercase letters, digits and hyphens only, starting and ending with a letter or digit.',
             'slug.not_in' => 'That address is reserved. Please pick another one.',
             'slug.unique' => 'That address is already taken.',
         ];

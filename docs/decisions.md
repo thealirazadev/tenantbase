@@ -127,3 +127,16 @@ rows, a query with no context sees no rows, and inserts for another tenant or wi
 rejected. In CI, pcov is pointed at the whole project (`pcov.directory=.`), because by default
 it instruments only `src/` when that directory exists, which left `app/` out and made coverage
 look far lower than it was.
+
+## 13. A slug must be a valid, unambiguous hostname label
+
+The first slug pattern, `^[a-z0-9][a-z0-9-]*$`, accepted `acme-` (a trailing hyphen is not a
+valid hostname label, and strict clients refuse the URL) and `xn--...` labels. The second case
+is worse than malformed: `xn--` marks a Punycode-encoded internationalised label, so a workspace
+slugged `xn--80ak6aa92e` is displayed by browsers as a Cyrillic look-alike of `apple`, a ready
+phishing page on our own domain. The pattern is now
+`^(?!..--)[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\z`: a letter or digit at both ends, and no hyphens in
+the third and fourth positions, the shape RFC 5891 reserves for encoded labels. It ends in `\z`
+rather than `$`, because `$` also matches before a trailing newline. Both entry points (web
+signup and `tenant:create`) read the pattern from config, so they cannot drift. Existing tenants
+are not renamed; the rule applies to new slugs.
