@@ -9,6 +9,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use TenantBase\Tenancy\Tenancy;
+use TenantBase\Tenancy\UsageMeter;
 
 /**
  * @property int $id
@@ -25,9 +26,10 @@ class Tenant extends Model
     protected $fillable = ['name', 'slug', 'plan'];
 
     /**
-     * Signup and tenant:create share this one path. Either the tenant and its
-     * owner membership both exist afterwards, or neither does: a tenant
-     * without an owner would be unreachable and unremovable from the UI.
+     * Signup and tenant:create share this one path. Either the tenant, its
+     * owner membership and its usage counters all exist afterwards, or none
+     * do: a tenant without an owner would be unreachable and unremovable from
+     * the UI, and one without counters could never create a project.
      */
     public static function provision(string $name, string $slug, string $plan, User $owner): self
     {
@@ -40,6 +42,8 @@ class Tenant extends Model
                 $membership = new Membership(['user_id' => $owner->getKey(), 'role' => 'owner']);
                 $membership->tenant_id = $tenant->getKey();
                 $membership->save();
+
+                app(UsageMeter::class)->seed(['projects' => 0, 'members' => 1]);
 
                 return $tenant;
             });

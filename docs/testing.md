@@ -13,8 +13,11 @@
   with no context throw. Every new tenant-owned table is added to its matrix in the same commit
   that creates the table.
 - **Concurrency.** The last-owner guard's row locking was checked by hand with two owners
-  demoting each other concurrently; the usage-limit race test (two connections competing for
-  the last gauge slot, exactly one wins) arrives with metering.
+  demoting each other concurrently. `UsageRaceTest` proves the gauge guard against PostgreSQL:
+  two extra connections (the `pgsql` extension's async API) run the exact statement
+  `UsageMeter` issues, captured with `DB::pretend()`, for the last slot; the second queues on
+  the row lock and affects zero rows once the first commits. It commits its own landlord row
+  outside the RefreshDatabase transaction and deletes it (cascading the counter) in `finally`.
 - **RefreshDatabase transactions interact with tenant context.** Each test runs inside the
   trait's wrapping transaction; the middleware's begin/commit becomes a savepoint, and
   `set_config(..., true)` set inside a savepoint rolls back with it. Context can outlive a
@@ -41,7 +44,12 @@ reserved and duplicate slugs, and `tenant:create`; scope filtering, auto-fill, a
 policy matrix and the last-owner guard; the members screen; the workspace picker and its logged
 bypass.
 
-Still to come with the features that need them: invitation lifecycle, usage limits and quota
+Usage gauges: provisioning seeds them, project creation stops at the plan limit with the plan
+message, deletes and member removal return slots, a failed insert returns its slot, unlimited
+and unknown plans, a missing counter fails closed, and the migration backfill for existing
+tenants (re-run inside the test transaction, since PostgreSQL DDL is transactional).
+
+Still to come with the features that need them: invitation lifecycle, the `api_calls` quota
 boundaries, the JSON API, job context restoration, and cache isolation.
 
 ## Exact commands

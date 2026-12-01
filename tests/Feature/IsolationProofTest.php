@@ -80,6 +80,11 @@ $matrix = [
         'created_at' => '2026-07-28 00:00:00',
         'updated_at' => '2026-07-28 00:00:00',
     ],
+    'usage_counters' => fn (int $tenantId, int $userId): array => [
+        'tenant_id' => $tenantId,
+        'resource' => 'projects',
+        'value' => 1,
+    ],
 ];
 
 beforeEach(function (): void {
@@ -87,6 +92,14 @@ beforeEach(function (): void {
     $this->globex = Tenant::factory()->create(['slug' => 'globex']);
     $this->acmeUser = User::factory()->create();
     $this->globexUser = User::factory()->create();
+
+    // Factory tenants come with their usage counters; start every table empty
+    // so each count below is exactly what the test inserted.
+    foreach ([$this->acme->id, $this->globex->id] as $tenantId) {
+        proofSetTenant($tenantId);
+        proofPdo()->exec('delete from usage_counters');
+    }
+    proofSetTenant(null);
 });
 
 afterEach(function (): void {
