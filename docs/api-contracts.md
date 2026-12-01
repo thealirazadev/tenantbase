@@ -4,8 +4,9 @@ Three surfaces exist: the session-authenticated **web app** (server-rendered HTM
 domain plus tenant subdomains), the token-authenticated **JSON API** (`/api/v1`), and the
 **artisan commands**. This is the agreed contract for all three. Built so far: the central and
 tenant web routes for auth, the tenant picker, signup, projects and members, plus
-`tenant:create`. Invitations, usage, API tokens, the JSON API and the other artisan commands are
-designed here but not built yet (see Status in the README).
+`tenant:create`, `tenant:run`, `tenant:suspend` and `tenant:unsuspend`. Invitations, usage, API
+tokens, the JSON API and the metering commands are designed here but not built yet (see Status in
+the README).
 
 Base URLs: central `https://APP_DOMAIN`, tenant `https://{slug}.APP_DOMAIN`. Timestamps are
 ISO-8601 UTC. `period` values are the first day of a month (`2026-07-01`).
@@ -215,7 +216,8 @@ Same body as create; `200` with the updated object.
 ## Artisan commands
 
 All commands exit 0 on success and 1 on failure with the reason on stderr. Tenants are
-addressed by slug or id.
+addressed by slug or id; an exact slug match wins, so a numeric slug such as `2024` stays
+reachable by name.
 
 ### tenant:create
 
@@ -244,19 +246,26 @@ Nothing is persisted on failure.
 ### tenant:run
 
 ```
-php artisan tenant:run acme db:seed --class=DemoSeeder
+php artisan tenant:run acme -- db:seed --class=DemoSeeder
+php artisan tenant:run --force acme -- app:export --format=csv
 ```
 
 Executes the wrapped artisan command inside the tenant's context (one transaction around the
-whole run; RLS and the Eloquent scope both active). Output is the wrapped command's own,
+whole run; RLS and the Eloquent scope both active). Everything after `--` belongs to the wrapped
+command, so its options never collide with `tenant:run`'s own `--force` (think `migrate
+--force`); a command without options may omit the `--`. Output is the wrapped command's own,
 prefixed by one line:
 
 ```
 Running [db:seed --class=DemoSeeder] as tenant acme (id 1)...
 ```
 
-Failures: unknown tenant, suspended tenant (refused; use `--force` deliberately), wrapped
-command failure (transaction rolls back; exit code passed through).
+Failures: unknown tenant, unknown wrapped command, `tenant:run` wrapping itself, suspended
+tenant (refused; use `--force` deliberately), wrapped command failure (a non-zero exit code or
+an exception rolls the transaction back; the exit code is passed through). Wrapped options
+given without `--` are rejected with a message that explains the separator. Each run logs
+`tenant.run` or `tenant.run_failed` with the tenant id and the command name only, never its
+arguments.
 
 ### tenant:usage
 
@@ -286,8 +295,15 @@ php artisan tenant:suspend acme
 php artisan tenant:unsuspend acme
 ```
 
-Sets/clears `suspended_at`; prints the new state. Suspended tenants: web/API 403
+Sets/clears `suspended_at`; prints the new state. Both are idempotent: suspending an already
+suspended tenant keeps the original timestamp, and unsuspending an active one changes nothing.
+Each change logs `tenant.suspended` / `tenant.unsuspended`. Suspended tenants: web/API 403
 `tenant_suspended`, queued jobs fail permanently, scheduler skips.
+
+```
+Tenant acme (id 1) suspended at 2026-07-21T16:40:11+00:00.
+Tenant acme (id 1) is active again.
+```
 
 ### usage:rollup
 

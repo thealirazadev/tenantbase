@@ -8,6 +8,9 @@ use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
 use TenantBase\Tenancy\Console\CreateTenantCommand;
+use TenantBase\Tenancy\Console\RunInTenantCommand;
+use TenantBase\Tenancy\Console\SuspendTenantCommand;
+use TenantBase\Tenancy\Console\UnsuspendTenantCommand;
 use TenantBase\Tenancy\Http\Middleware\EnsureMembership;
 use TenantBase\Tenancy\Http\Middleware\ResolveTenant;
 use TenantBase\Tenancy\Http\Middleware\SetTenantContext;
@@ -35,7 +38,12 @@ class TenancyServiceProvider extends ServiceProvider
         }
 
         if ($this->app->runningInConsole()) {
-            $this->commands([CreateTenantCommand::class]);
+            $this->commands([
+                CreateTenantCommand::class,
+                RunInTenantCommand::class,
+                SuspendTenantCommand::class,
+                UnsuspendTenantCommand::class,
+            ]);
         }
     }
 }
