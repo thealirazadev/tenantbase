@@ -34,8 +34,9 @@
 Unit: `Tenancy::activate()` refuses to run outside a transaction.
 
 Feature: auth (register, duplicate email, login, login throttle, logout, account screens kept
-off tenant subdomains); resolution (subdomain, unknown 404, suspended 403, JSON envelope, guests
-sent to central login); the tenancy context (activate, deactivate, `runAs` restore, bypass
+off tenant subdomains); resolution (subdomain, unknown 404, suspended 403, an `X-Tenant` header
+that disagrees with the subdomain 400, JSON envelope, guests sent to central login); the tenancy
+context (activate, deactivate, `runAs` restore, bypass
 setting, reason required, restore on exception); `SetTenantContext` (transaction opened, context
 cleared, rollback when the action throws); membership RLS and the raw PDO isolation matrix;
 `EnsureMembership`; provisioning atomicity (a failed owner insert leaves nothing), slug format,

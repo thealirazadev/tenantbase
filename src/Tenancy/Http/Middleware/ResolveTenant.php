@@ -26,6 +26,8 @@ class ResolveTenant
             throw TenancyHttpException::unknownTenant();
         }
 
+        $this->assertHeaderAgrees($request, $slug);
+
         $tenant = $this->tenantModel()->newQuery()->where('slug', $slug)->first();
 
         if ($tenant === null) {
@@ -55,6 +57,20 @@ class ResolveTenant
         $route?->forgetParameter('tenant_slug');
 
         return is_string($slug) && $slug !== '' ? $slug : null;
+    }
+
+    /**
+     * A request may name its tenant twice: by subdomain and by X-Tenant. When
+     * both are present they must agree; picking either one would be a guess,
+     * and a client that disagrees with itself is a bug worth surfacing.
+     */
+    private function assertHeaderAgrees(Request $request, string $slug): void
+    {
+        $header = trim((string) $request->headers->get('X-Tenant', ''));
+
+        if ($header !== '' && strtolower($header) !== strtolower($slug)) {
+            throw TenancyHttpException::tenantMismatch();
+        }
     }
 
     private function tenantModel(): Model
