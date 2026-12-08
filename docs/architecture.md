@@ -151,6 +151,12 @@ Notes that make this correct:
   an unscoped DELETE there removes the active tenant's rows and nobody else's. (The first
   version put the bypass in the shared `USING` clause; DELETE has no `WITH CHECK`, so a delete
   inside a bypass reached every tenant. Migration `2026_12_08_000001` split it out.)
+- The policy alone fails quietly: inside a bypass, an UPDATE or `SELECT ... FOR UPDATE` on
+  another tenant's row matches nothing and reports success. So the application refuses such
+  statements before they are sent: any INSERT, UPDATE, DELETE, TRUNCATE or row lock on a table
+  with row-level security, issued through Laravel's connection inside `withoutTenancy()`,
+  throws `BypassWriteRefused`. Landlord tables (`tenants`, `users`, framework tables) stay
+  writable. Raw PDO statements skip this check; the policy still confines them.
 - `Tenancy::runAs()` lifts the bypass for its callback, so per-tenant work started from a
   landlord loop inside `withoutTenancy()` sees that one tenant only.
 - `FORCE` makes the table owner obey the policy, so migrations and app share one role safely.
@@ -332,7 +338,9 @@ Read-only by construction: the bypass policy is `FOR SELECT` only.
    parameterized `set_config(..., true)`, always inside an open transaction; one activation
    path serves HTTP, queue, and artisan.
 3. `withoutTenancy()` is the only bypass, requires a reason, always logs, and cannot write
-   or delete other tenants' rows (the bypass policy is `FOR SELECT` only).
+   or delete other tenants' rows (the bypass policy is `FOR SELECT` only). A write or row lock
+   on a tenant-owned table inside it throws `BypassWriteRefused`; per-tenant writes go through
+   `runAs()`.
 4. Usage limit checks and the rows they guard commit or roll back atomically; counters are
    adjusted only by the guarded statements and reconcile.
 5. Provisioning is atomic: tenant + owner membership + gauge counters, or nothing.
@@ -360,6 +368,7 @@ app/
 src/Tenancy/                                # the internal package, namespace TenantBase\Tenancy
 ├── TenancyServiceProvider.php              # middleware aliases, commands, singleton binding
 ├── Tenancy.php                             # activate/deactivate/id/tenant/runAs/withoutTenancy/cache/assertContext
+├── BypassWriteGuard.php                    # refuses tenant-table writes and row locks inside withoutTenancy()
 ├── BelongsToTenant.php                     # scope + creating hook + binding check
 ├── TenantScope.php
 ├── UsageMeter.php                          # guarded increment/decrement/quota statements
@@ -367,7 +376,7 @@ src/Tenancy/                                # the internal package, namespace Te
 ├── Jobs/{TenantAware.php,RestoreTenantContext.php}
 ├── Console/{CreateTenantCommand,RunInTenantCommand,TenantUsageCommand,UsageRollupCommand,
 │            SuspendTenantCommand,UnsuspendTenantCommand}.php
-└── Exceptions/{MissingTenantContext,TenantMismatch,PlanLimitExceeded}.php
+└── Exceptions/{MissingTenantContext,TenantMismatch,PlanLimitExceeded,BypassWriteRefused}.php
 
 config/{tenantbase.php, plans.php}          # domain, reserved slugs, invite ttl; plan limits
 database/{migrations, factories, seeders}/  # every tenant-owned table + its inlined RLS block

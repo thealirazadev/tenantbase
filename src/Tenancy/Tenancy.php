@@ -5,6 +5,7 @@ namespace TenantBase\Tenancy;
 use Closure;
 use Illuminate\Cache\Repository as CacheRepository;
 use Illuminate\Contracts\Cache\Repository;
+use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
@@ -15,6 +16,7 @@ use InvalidArgumentException;
 use TenantBase\Tenancy\Cache\TenantCacheStore;
 use TenantBase\Tenancy\Exceptions\MissingTenantContext;
 use Throwable;
+use WeakMap;
 
 /**
  * The single activation path for tenant context. The PHP binding and the
@@ -30,6 +32,9 @@ class Tenancy
     private ?Model $tenant = null;
 
     private bool $bypassing = false;
+
+    /** @var WeakMap<Connection, BypassWriteGuard>|null */
+    private ?WeakMap $guards = null;
 
     public function tenant(): ?Model
     {
@@ -122,8 +127,12 @@ class Tenancy
     }
 
     /**
-     * The one sanctioned escape hatch: read across tenants. Writes stay
-     * blocked because the RLS policies carry no bypass in WITH CHECK.
+     * The one sanctioned escape hatch: read across tenants. It is read-only for
+     * tenant data, twice over: the bypass policy is FOR SELECT only, and an
+     * INSERT, UPDATE, DELETE, TRUNCATE or row lock on a tenant-owned table
+     * throws BypassWriteRefused before it is sent, rather than quietly matching
+     * nothing. Per-tenant writes from a landlord loop go through runAs(), which
+     * lifts the bypass for its callback.
      */
     public function withoutTenancy(string $reason, Closure $callback): mixed
     {
@@ -135,6 +144,7 @@ class Tenancy
 
         $previous = $this->bypassing;
         $ownsTransaction = $this->connection()->transactionLevel() === 0;
+        $this->guardWrites();
 
         if ($ownsTransaction) {
             $this->connection()->beginTransaction();
@@ -181,6 +191,33 @@ class Tenancy
         return new CacheRepository(
             new TenantCacheStore(Cache::store($store)->getStore(), 't'.$this->id().':'),
         );
+    }
+
+    /**
+     * Hook the write guard into the connection once. It checks the flag on
+     * every statement, so it costs nothing outside a bypass.
+     */
+    private function guardWrites(): void
+    {
+        $connection = $this->connection();
+
+        if (! $connection instanceof Connection) {
+            return;
+        }
+
+        $this->guards ??= new WeakMap;
+
+        if (isset($this->guards[$connection])) {
+            return;
+        }
+
+        $guard = $this->guards[$connection] = new BypassWriteGuard($connection);
+
+        $connection->beforeExecuting(function (string $query) use ($guard): void {
+            if ($this->bypassing) {
+                $guard->check($query);
+            }
+        });
     }
 
     /**

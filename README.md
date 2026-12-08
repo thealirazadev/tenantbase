@@ -40,7 +40,8 @@ Invitations, the monthly API-call quota and usage rollup, and the JSON API are d
 - Tenant-aware cache (key prefixing) and queues (tenant id serialized with each job, restored
   and verified in the worker inside a transaction).
 - A logged, greppable `withoutTenancy()` escape hatch for landlord queries, read-only for
-  tenant data by construction.
+  tenant data by construction: a write or row lock on a tenant table inside it throws.
+  Per-tenant writes from a landlord loop go through `runAs()`.
 - Demo `projects` resource (web CRUD and JSON API) exercising every net, limit, and role.
 - Artisan tooling: `tenant:create`, `tenant:run`, `tenant:suspend`/`unsuspend`, and (planned)
   `tenant:usage` with reconcile plus a scheduled monthly usage rollup.

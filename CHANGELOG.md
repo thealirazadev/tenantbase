@@ -10,6 +10,16 @@
   against PostgreSQL.
 - CI on PHP 8.3 and 8.4 with a 90% coverage gate.
 
+### Changed
+- Inside `withoutTenancy()`, an INSERT, UPDATE, DELETE, TRUNCATE or row lock
+  (`lockForUpdate()`, `sharedLock()`) on a tenant-owned table now throws
+  `TenantBase\Tenancy\Exceptions\BypassWriteRefused` before it is sent. Since the bypass became
+  read-only in the database, such statements matched no other tenant's rows and reported
+  success, so a caller never learned its write had been dropped. This includes writes to the
+  active tenant's own rows from inside a bypass: do those through `Tenancy::runAs($tenant, ...)`,
+  which lifts the bypass for its callback. Landlord tables (`tenants`, `users`, framework
+  tables) are unaffected.
+
 ### Fixed
 - `withoutTenancy()` is now read-only in the database, not only by convention: the bypass moved
   out of the shared `USING` clause into a `FOR SELECT` policy (new migration). Before, an
