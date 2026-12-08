@@ -180,3 +180,33 @@ foreach ($matrix as $table => $buildRow) {
             ->and($policy)->not->toBeNull();
     });
 }
+
+it('covers every table that carries a tenant_id column', function () use ($matrix): void {
+    // Read from the catalog, not from the migrations: a new tenant-owned table
+    // that skipped the policy block or this matrix fails here.
+    $tables = collect(DB::select(<<<'SQL'
+        select c.table_name
+        from information_schema.columns c
+        join information_schema.tables t
+            on t.table_schema = c.table_schema and t.table_name = c.table_name
+        where c.table_schema = current_schema()
+            and c.column_name = 'tenant_id'
+            and t.table_type = 'BASE TABLE'
+        order by c.table_name
+        SQL))->pluck('table_name')->all();
+
+    $covered = array_keys($matrix);
+    sort($covered);
+
+    expect($tables)->toBe($covered);
+
+    foreach ($tables as $table) {
+        $flags = DB::selectOne(
+            'select relrowsecurity, relforcerowsecurity from pg_class where oid = ?::regclass',
+            [$table]
+        );
+
+        expect($flags->relrowsecurity)->toBeTrue("{$table} does not enable row level security")
+            ->and($flags->relforcerowsecurity)->toBeTrue("{$table} does not force row level security");
+    }
+});

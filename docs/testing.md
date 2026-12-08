@@ -11,7 +11,8 @@
   no Eloquent, to prove the database alone enforces isolation: context A sees only A's rows in
   every tenant-owned table; no context sees zero rows; inserts with a mismatched `tenant_id` or
   with no context throw. Every new tenant-owned table is added to its matrix in the same commit
-  that creates the table.
+  that creates the table; a catalog check fails the suite when a table with a `tenant_id` column
+  is missing from the matrix or does not enable and force row-level security.
 - **Concurrency.** The last-owner guard's row locking was checked by hand with two owners
   demoting each other concurrently. `UsageRaceTest` proves the gauge guard against PostgreSQL:
   two extra connections (the `pgsql` extension's async API) run the exact statement
