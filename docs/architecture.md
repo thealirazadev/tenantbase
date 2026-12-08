@@ -150,6 +150,8 @@ Notes that make this correct:
   an unscoped DELETE there removes the active tenant's rows and nobody else's. (The first
   version put the bypass in the shared `USING` clause; DELETE has no `WITH CHECK`, so a delete
   inside a bypass reached every tenant. Migration `2026_12_08_000001` split it out.)
+- `Tenancy::runAs()` lifts the bypass for its callback, so per-tenant work started from a
+  landlord loop inside `withoutTenancy()` sees that one tenant only.
 - `FORCE` makes the table owner obey the policy, so migrations and app share one role safely.
 
 `withoutTenancy(string $reason, Closure $fn)` opens a transaction if none is active, sets

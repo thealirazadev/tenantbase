@@ -15,6 +15,9 @@
   out of the shared `USING` clause into a `FOR SELECT` policy (new migration). Before, an
   unscoped DELETE inside the bypass removed every tenant's rows, because DELETE has no
   `WITH CHECK`.
+- `Tenancy::runAs()` called inside `withoutTenancy()` (a landlord loop doing per-tenant work) no
+  longer keeps the bypass on: the callback sees its one tenant, where it used to read every
+  tenant's rows. The bypass is restored when the callback returns.
 - Jobs on the `deferred` and `background` queue connections now keep their tenant and wait for
   the request transaction: a tenant-aware job no longer fails with `MissingTenantContext` after
   the response, and a request that rolled back (including a validation redirect) no longer runs

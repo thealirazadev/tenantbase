@@ -84,6 +84,10 @@ the callback, and restores the previous state afterwards. The method name is the
 audits. The only call site today is the central workspace picker, which by definition lists one
 user's memberships across tenants and runs on the central domain where no tenant context exists.
 
+A `runAs()` inside the bypass (a landlord loop that reads across tenants, then does work in each)
+lifts the bypass for its callback and restores it afterwards. Before, the callback kept both the
+scope off and the bypass setting on, so "work in tenant A" read every tenant's rows.
+
 ## 7. `tenant_id` never comes from input
 
 `tenant_id` is absent from every `$fillable`, and the trait fills it from the active context on

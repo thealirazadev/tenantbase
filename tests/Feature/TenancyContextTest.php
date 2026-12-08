@@ -117,3 +117,37 @@ it('undoes the writes of a runAs callback that throws', function (): void {
 
     expect($this->tenancy->runAs($tenant, fn (): int => Project::count()))->toBe(0);
 });
+
+it('confines runAs to its tenant when called inside a bypass', function (): void {
+    $acme = Tenant::factory()->create();
+    $globex = Tenant::factory()->create();
+    $this->tenancy->runAs($acme, fn () => Project::create(['name' => 'Apollo']));
+    $this->tenancy->runAs($globex, fn () => Project::create(['name' => 'Gemini']));
+
+    // A landlord loop that reads across tenants and then works in each one.
+    $seen = $this->tenancy->withoutTenancy('test: per-tenant work from a landlord loop', function () use ($acme): array {
+        return $this->tenancy->runAs($acme, fn (): array => [
+            'names' => Project::query()->pluck('name')->all(),
+            'raw' => (int) DB::selectOne('select count(*) as total from projects')->total,
+            'bypassing' => $this->tenancy->bypassing(),
+            'setting' => currentBypassSetting(),
+        ]);
+    });
+
+    expect($seen['names'])->toBe(['Apollo'])
+        ->and($seen['raw'])->toBe(1)
+        ->and($seen['bypassing'])->toBeFalse()
+        ->and($seen['setting'])->toBe('');
+});
+
+it('restores the bypass after a runAs nested inside it', function (): void {
+    $acme = Tenant::factory()->create();
+
+    $after = $this->tenancy->withoutTenancy('test: bypass survives a nested runAs', function () use ($acme): array {
+        $this->tenancy->runAs($acme, fn () => null);
+
+        return ['bypassing' => $this->tenancy->bypassing(), 'setting' => currentBypassSetting()];
+    });
+
+    expect($after)->toBe(['bypassing' => true, 'setting' => '1']);
+});

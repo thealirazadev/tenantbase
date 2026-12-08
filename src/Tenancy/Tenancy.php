@@ -88,20 +88,36 @@ class Tenancy
      * caller has none (queue workers, artisan), a savepoint otherwise. Either
      * way a failure undoes exactly the callback's writes and the setting it
      * made, and an enclosing transaction stays usable after a database error.
+     *
+     * The callback sees that one tenant only, even when the caller is inside
+     * withoutTenancy() (a landlord loop doing work per tenant): the bypass is
+     * lifted for the callback and put back afterwards. Left on, the scope
+     * would stay off and the policies would let every tenant's rows through.
      */
     public function runAs(Model $tenant, Closure $callback): mixed
     {
         $previous = $this->tenant;
+        $wasBypassing = $this->bypassing;
 
         try {
-            return $this->connection()->transaction(function () use ($tenant, $callback): mixed {
+            return $this->connection()->transaction(function () use ($tenant, $callback, $wasBypassing): mixed {
+                if ($wasBypassing) {
+                    $this->setSetting(self::BYPASS_GUC, '');
+                    $this->bypassing = false;
+                }
+
                 $this->activate($tenant);
 
                 return $callback();
             });
         } finally {
             $this->tenant = $previous;
+            $this->bypassing = $wasBypassing;
             $this->resetSetting(self::TENANT_GUC, (string) ($previous?->getKey() ?? ''));
+
+            if ($wasBypassing) {
+                $this->resetSetting(self::BYPASS_GUC, '1');
+            }
         }
     }
 
