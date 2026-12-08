@@ -3,7 +3,6 @@
 use App\Models\Tenant;
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use TenantBase\Tenancy\Cache\TenantCacheStore;
 use TenantBase\Tenancy\Exceptions\MissingTenantContext;
 use TenantBase\Tenancy\Tenancy;
@@ -12,10 +11,12 @@ beforeEach(function (): void {
     $this->tenancy = app(Tenancy::class);
     $this->acme = Tenant::factory()->create();
     $this->globex = Tenant::factory()->create();
+    clearDatabaseCache();
 });
 
 afterEach(function (): void {
     $this->tenancy->deactivate();
+    clearDatabaseCache();
 });
 
 /**
@@ -96,7 +97,7 @@ it('isolates tenants on the database store as well', function (): void {
     expect(withTenantCache($this->globex, fn ($cache) => [$cache->get('plan'), $cache->add('seen', true, 60)], 'database'))
         ->toBe([null, true])
         ->and(withTenantCache($this->acme, fn ($cache) => $cache->get('plan'), 'database'))->toBe('acme-plan')
-        ->and(DB::table('cache')->pluck('key')->all())->toEqualCanonicalizing([
+        ->and(Cache::store('database')->getStore()->getConnection()->table('cache')->pluck('key')->all())->toEqualCanonicalizing([
             Cache::store('database')->getPrefix()."t{$this->acme->id}:plan",
             Cache::store('database')->getPrefix()."t{$this->acme->id}:seen",
             Cache::store('database')->getPrefix()."t{$this->globex->id}:seen",

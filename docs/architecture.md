@@ -46,7 +46,9 @@ code path reaches tenant data without the correct context or an explicit, logged
   every tenant-owned table sets `FORCE ROW LEVEL SECURITY`. A superuser connection bypasses
   RLS silently, so the launch checklist and a guard test probe for it.
 - **Database drivers for queue, session, cache** - One PostgreSQL instance is the whole
-  deployment. `SESSION_DOMAIN=.APP_DOMAIN` so one login spans central and tenant subdomains.
+  deployment. The cache store uses a second connection (`pgsql_cache`) so it stays outside the
+  request transaction; allow up to two connections per web or worker process.
+  `SESSION_DOMAIN=.APP_DOMAIN` so one login spans central and tenant subdomains.
 - **Laravel Sanctum (bundled)** - API tokens belong to users, not tenants; the tenant comes
   from resolution plus a per-request membership check.
 - **Blade + one static CSS file** (no Node toolchain, see `docs/design.md`); **Pest on
@@ -327,6 +329,7 @@ Read-only by construction: the bypass policy is `FOR SELECT` only.
 | DB connection dropped mid-request | Transaction and GUC are gone; reconnected queries hit closed RLS (zero rows) and the scope's assert turns that into an explicit error. Request fails; nothing leaks. |
 | App code commits the request transaction early | Banned by rule (no top-level transaction control in app code); nested `DB::transaction` uses savepoints, which preserve the outer GUC. |
 | Job for a deleted or suspended tenant | Job middleware fails the job permanently with `tenancy.job_orphaned`; no retry storm against a dead tenant. |
+| Request ends in a 4xx or 5xx after caching something | The request transaction rolls back, the cache does not: the database cache store runs on its own connection (`pgsql_cache`), as Redis or files would. A taken cache lock is visible to other requests at once, and a contended lock cannot abort the request transaction. |
 | Two concurrent creates at the limit | Guarded UPDATE serializes on the counter row; exactly `limit` rows exist afterward. Proven by a concurrency test. |
 | Two concurrent signups, same slug | Unique index on `slug`; loser gets a validation error, one tenant exists. |
 | Invitation token guessed / replayed / expired | 40-char random token, hashed at rest, single-use, TTL enforced, accept route IP-throttled; all failures return 410/403 without revealing which check failed. |
@@ -400,6 +403,7 @@ Production runs web, `queue:work`, and a cron entry for `schedule:run` (monthly 
 | `DB_*` | PostgreSQL, connecting as the `tenantbase_app` role (NOSUPERUSER, NOBYPASSRLS). |
 | `SESSION_DOMAIN` | `.APP_DOMAIN` so the session spans subdomains. |
 | `SESSION_DRIVER` / `QUEUE_CONNECTION` / `CACHE_STORE` | `database`. |
+| `DB_CACHE_CONNECTION` | Connection for the database cache store; default `pgsql_cache`, a second connection to the same database, so cache writes and locks stay outside the request transaction. `pgsql` puts them back inside it. |
 | `MAIL_*` | Invitation mail; `log` locally. |
 | `INVITATION_TTL_DAYS` | Invitation validity window (default 7). |
 

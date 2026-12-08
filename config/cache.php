@@ -41,7 +41,10 @@ return [
 
         'database' => [
             'driver' => 'database',
-            'connection' => env('DB_CACHE_CONNECTION'),
+            // A connection of its own, so cache writes and locks never join
+            // the tenant request transaction. Set DB_CACHE_CONNECTION=pgsql
+            // to put them back inside it.
+            'connection' => env('DB_CACHE_CONNECTION', 'pgsql_cache'),
             'table' => env('DB_CACHE_TABLE', 'cache'),
             'lock_connection' => env('DB_CACHE_LOCK_CONNECTION'),
             'lock_table' => env('DB_CACHE_LOCK_TABLE'),

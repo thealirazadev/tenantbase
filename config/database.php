@@ -2,6 +2,21 @@
 
 use Illuminate\Support\Str;
 
+$pgsql = [
+    'driver' => 'pgsql',
+    'url' => env('DB_URL'),
+    'host' => env('DB_HOST', '127.0.0.1'),
+    'port' => env('DB_PORT', '5432'),
+    'database' => env('DB_DATABASE', 'tenantbase'),
+    'username' => env('DB_USERNAME', 'tenantbase_app'),
+    'password' => env('DB_PASSWORD', ''),
+    'charset' => env('DB_CHARSET', 'utf8'),
+    'prefix' => '',
+    'prefix_indexes' => true,
+    'search_path' => 'public',
+    'sslmode' => env('DB_SSLMODE', 'prefer'),
+];
+
 return [
 
     /*
@@ -31,20 +46,15 @@ return [
 
     'connections' => [
 
-        'pgsql' => [
-            'driver' => 'pgsql',
-            'url' => env('DB_URL'),
-            'host' => env('DB_HOST', '127.0.0.1'),
-            'port' => env('DB_PORT', '5432'),
-            'database' => env('DB_DATABASE', 'tenantbase'),
-            'username' => env('DB_USERNAME', 'tenantbase_app'),
-            'password' => env('DB_PASSWORD', ''),
-            'charset' => env('DB_CHARSET', 'utf8'),
-            'prefix' => '',
-            'prefix_indexes' => true,
-            'search_path' => 'public',
-            'sslmode' => env('DB_SSLMODE', 'prefer'),
-        ],
+        'pgsql' => $pgsql,
+
+        /*
+        | The database cache store's own connection: the same database, but
+        | outside the request transaction. A request that rolls back (any 4xx
+        | or 5xx) keeps what it cached, as it would on Redis, and a failed
+        | cache-lock insert cannot abort the request's transaction.
+        */
+        'pgsql_cache' => $pgsql,
 
     ],
 

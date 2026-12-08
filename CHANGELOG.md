@@ -21,6 +21,12 @@
   tables) are unaffected.
 
 ### Fixed
+- The `database` cache store ran inside the tenant request transaction, so a request that
+  ended in a client error (403, 422, 429, a validation redirect) rolled back what it had
+  cached, and a contended `Cache::lock()` aborted the request transaction on PostgreSQL. The
+  store now uses its own connection, `pgsql_cache` (same database, second connection per
+  process), so it behaves as Redis or files would. Set `DB_CACHE_CONNECTION=pgsql` to keep the
+  old behaviour.
 - Deleting a project while another request created one with the same name could deadlock, and
   PostgreSQL then failed one of the two requests. Deletes now lock the usage counter before
   the row, the same order creates use (`UsageMeter::lock()`); member removal follows it too.
