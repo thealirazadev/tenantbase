@@ -81,8 +81,9 @@ bound as a string; never string-interpolated `SET LOCAL`, which cannot take bind
 transaction silently do nothing.
 
 **Queue workers** have no HTTP request. Dispatching inside tenant context stamps the job
-payload with `tenant_id` (the `TenantAware` trait captures it in the constructor; dispatching
-without context throws at dispatch time, not silently in the worker). The
+payload with `tenant_id` (`QueueTenancy` stamps each `TenantAware` job while its payload is
+built at push time, from the active context, never from the caller; dispatching without context
+throws at dispatch time, not silently in the worker). The
 `RestoreTenantContext` job middleware then: loads the tenant, fails the job permanently (no
 retry, `tenancy.job_orphaned` log) if missing or suspended, opens a transaction, activates,
 runs the job, commits or rolls back, deactivates. **Artisan**: `tenant:run {tenant} {command}`
