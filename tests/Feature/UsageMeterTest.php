@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ProjectController;
 use App\Models\Membership;
 use App\Models\Project;
 use App\Models\Tenant;
@@ -190,4 +191,36 @@ it('backfills counters for tenants that predate the table', function (): void {
         ->and(gauge($empty, 'projects'))->toBe(0)
         ->and(gauge($empty, 'members'))->toBe(0)
         ->and(DB::selectOne("select current_setting('app.tenant_id', true) as value")->value)->toBe('');
+});
+
+it('returns a project slot once when the same project is deleted twice', function (): void {
+    $this->actingAs($this->owner);
+    createProject($this->tenant, 'Apollo');
+    createProject($this->tenant, 'Gemini');
+
+    // A double-clicked Delete: both requests bound the project before either
+    // one deleted it, so the second still holds the row the first removed.
+    $stale = $this->tenancy->runAs($this->tenant, fn (): Project => Project::query()->where('name', 'Apollo')->firstOrFail());
+
+    $this->delete("http://acme.tenantbase.test/projects/{$stale->id}")->assertRedirect('/projects');
+    $this->tenancy->runAs($this->tenant, fn () => app(ProjectController::class)->destroy($stale));
+
+    expect($this->tenancy->runAs($this->tenant, fn (): int => Project::count()))->toBe(1)
+        ->and(gauge($this->tenant, 'projects'))->toBe(1);
+});
+
+it('returns a member slot once when the same member is removed twice', function (): void {
+    $member = User::factory()->create();
+    $membership = $this->tenancy->runAs($this->tenant, function () use ($member): Membership {
+        $this->meter->increment('members');
+
+        return Membership::factory()->create(['tenant_id' => $this->tenant->id, 'user_id' => $member->id]);
+    });
+
+    $this->actingAs($this->owner)
+        ->delete("http://acme.tenantbase.test/members/{$membership->id}")
+        ->assertRedirect('/members');
+    $this->tenancy->runAs($this->tenant, fn () => $membership->removeFromWorkspace());
+
+    expect(gauge($this->tenant, 'members'))->toBe(1);
 });

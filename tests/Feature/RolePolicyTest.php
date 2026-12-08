@@ -1,5 +1,6 @@
 <?php
 
+use App\Exceptions\LastOwnerException;
 use App\Models\Membership;
 use App\Models\Project;
 use App\Models\Tenant;
@@ -135,4 +136,19 @@ it('cannot change a member of another workspace', function (): void {
     $this->actingAs($this->users['owner'])
         ->put("http://acme.tenantbase.test/members/{$foreign->id}", ['role' => 'owner'])
         ->assertNotFound();
+});
+
+it('checks the current role, not a stale copy, before removing a member', function (): void {
+    // Loaded while still an admin...
+    $stale = $this->memberships['admin'];
+
+    // ...and in the meantime made the only owner by another request.
+    $this->tenancy->runAs($this->tenant, function (): void {
+        Membership::query()->findOrFail($this->memberships['admin']->id)->changeRole('owner');
+        Membership::query()->findOrFail($this->memberships['owner']->id)->changeRole('member');
+    });
+
+    expect(fn () => $this->tenancy->runAs($this->tenant, fn () => $stale->removeFromWorkspace()))
+        ->toThrow(LastOwnerException::class);
+    expect(roleOfMember($stale))->toBe('owner');
 });

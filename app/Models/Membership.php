@@ -66,10 +66,30 @@ class Membership extends Model
         $this->save();
     }
 
+    /**
+     * Decides on the row as it is now, not on this copy: a second removal of
+     * the same member (a double-clicked button) finds the row gone and hands
+     * no slot back twice, and a member promoted to sole owner since this copy
+     * was loaded is still protected by the last-owner rule.
+     */
     public function removeFromWorkspace(): void
     {
-        if ($this->isOwner()) {
-            $this->assertAnotherOwner();
+        // This row and every owner row, locked in id order like
+        // assertAnotherOwner(), so concurrent changes queue on the same locks.
+        $locked = static::query()
+            ->where(fn ($query) => $query->whereKey($this->getKey())->orWhere('role', 'owner'))
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        $current = $locked->firstWhere('id', $this->getKey());
+
+        if ($current === null) {
+            return;
+        }
+
+        if ($current->isOwner() && $locked->where('role', 'owner')->count() < 2) {
+            throw new LastOwnerException;
         }
 
         $this->delete();

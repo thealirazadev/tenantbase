@@ -67,7 +67,18 @@ class ProjectController extends Controller
         Gate::authorize('delete', $project);
 
         DB::transaction(function () use ($project): void {
-            $project->delete();
+            // Lock the row before deleting it. Two requests can bind the same
+            // project (a double-clicked Delete); the second one waits here and
+            // then finds nothing, instead of deleting zero rows and handing the
+            // slot back a second time, which would let the workspace exceed
+            // its plan.
+            $current = Project::query()->whereKey($project->getKey())->lockForUpdate()->first();
+
+            if ($current === null) {
+                return;
+            }
+
+            $current->delete();
             $this->meter->decrement('projects');
         });
 

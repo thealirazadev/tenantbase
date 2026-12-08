@@ -18,6 +18,10 @@
 - `Tenancy::runAs()` called inside `withoutTenancy()` (a landlord loop doing per-tenant work) no
   longer keeps the bypass on: the callback sees its one tenant, where it used to read every
   tenant's rows. The bypass is restored when the callback returns.
+- Deleting the same project, or removing the same member, twice at once (a double-clicked
+  button) gave the plan slot back twice, letting the workspace go over its limit. Both now lock
+  the row first and do nothing when it is already gone; member removal also checks the
+  last-owner rule against the current role rather than the copy loaded earlier.
 - Jobs on the `deferred` and `background` queue connections now keep their tenant and wait for
   the request transaction: a tenant-aware job no longer fails with `MissingTenantContext` after
   the response, and a request that rolled back (including a validation redirect) no longer runs
