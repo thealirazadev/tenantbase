@@ -165,6 +165,26 @@ foreach ($matrix as $table => $buildRow) {
         expect($rejected)->toBeTrue();
     });
 
+    it("reads every tenant {$table} rows inside a bypass but deletes only its own", function () use ($table, $buildRow): void {
+        proofSetTenant($this->acme->id);
+        proofInsert($table, $buildRow($this->acme->id, $this->acmeUser->id));
+        proofSetTenant($this->globex->id);
+        proofInsert($table, $buildRow($this->globex->id, $this->globexUser->id));
+
+        // Globex code inside the bypass, as a cross-tenant report would be,
+        // runs an unscoped delete by mistake.
+        proofPdo()->exec("select set_config('app.tenancy_bypass', '1', true)");
+        $visible = proofCount($table);
+        $deleted = proofPdo()->exec("delete from {$table}");
+        proofPdo()->exec("select set_config('app.tenancy_bypass', '', true)");
+
+        proofSetTenant($this->acme->id);
+
+        expect($visible)->toBe(2)
+            ->and($deleted)->toBe(1)
+            ->and(proofCount($table))->toBe(1);
+    });
+
     it("carries enable and force row level security on {$table}", function () use ($table): void {
         $flags = DB::selectOne(
             'select relrowsecurity, relforcerowsecurity from pg_class where relname = ?',

@@ -131,20 +131,25 @@ ALTER TABLE projects FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation ON projects
     USING (
         tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::bigint
-        OR current_setting('app.tenancy_bypass', true) = '1'
     )
     WITH CHECK (
         tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::bigint
     );
+
+CREATE POLICY tenancy_bypass_read ON projects
+    FOR SELECT
+    USING (current_setting('app.tenancy_bypass', true) = '1');
 ```
 
 Notes that make this correct:
 
 - `current_setting(..., true)` (missing_ok) returns NULL when unset; `NULLIF(..., '')` also
   maps the reset value to NULL. NULL comparison is false: **no context means no rows**.
-- `WITH CHECK` has **no bypass clause**: even inside `withoutTenancy()` an INSERT or UPDATE
-  must match a real tenant context, so the escape hatch is effectively read-only for tenant
-  data (DELETE is only guarded by USING; deletes inside a bypass are forbidden by rule).
+- The bypass lives in its own `FOR SELECT` policy, so it widens reads only. Every INSERT,
+  UPDATE and DELETE still has to match a real tenant context, even inside `withoutTenancy()`:
+  an unscoped DELETE there removes the active tenant's rows and nobody else's. (The first
+  version put the bypass in the shared `USING` clause; DELETE has no `WITH CHECK`, so a delete
+  inside a bypass reached every tenant. Migration `2026_12_08_000001` split it out.)
 - `FORCE` makes the table owner obey the policy, so migrations and app share one role safely.
 
 `withoutTenancy(string $reason, Closure $fn)` opens a transaction if none is active, sets
@@ -296,7 +301,7 @@ verifies the tenant exists and is not suspended → transaction + activate → `
 
 **Landlord read** (tenant picker): after central login, list the user's memberships across
 tenants via `Tenancy::withoutTenancy('tenant picker: list memberships for user', ...)`.
-Read-only by rule and by `WITH CHECK`.
+Read-only by construction: the bypass policy is `FOR SELECT` only.
 
 ## Failure modes
 
@@ -324,7 +329,7 @@ Read-only by rule and by `WITH CHECK`.
    parameterized `set_config(..., true)`, always inside an open transaction; one activation
    path serves HTTP, queue, and artisan.
 3. `withoutTenancy()` is the only bypass, requires a reason, always logs, and cannot write
-   tenant rows (no bypass clause in `WITH CHECK`).
+   or delete other tenants' rows (the bypass policy is `FOR SELECT` only).
 4. Usage limit checks and the rows they guard commit or roll back atomically; counters are
    adjusted only by the guarded statements and reconcile.
 5. Provisioning is atomic: tenant + owner membership + gauge counters, or nothing.

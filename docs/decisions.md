@@ -62,10 +62,16 @@ Details that make the policy correct:
   maps the reset value to NULL too. Comparing with NULL is never true, so no context means no
   rows and no writes.
 - `FORCE` makes the owning role obey the policy, so migrations and the app can share one role.
-- The `app.tenancy_bypass` clause appears only in `USING`, not in `WITH CHECK`. The bypass can
-  read across tenants but cannot insert or update a row for a tenant other than the active one.
-  This is sound because the threat model is application bugs, not a compromised process: code
-  that could set the bypass could set `app.tenant_id` as well.
+- The `app.tenancy_bypass` check lives in a separate `tenancy_bypass_read` policy that applies
+  to `SELECT` only; `tenant_isolation` does not mention it. The bypass can read across tenants
+  but cannot insert, update or delete a row of a tenant other than the active one. This is sound
+  because the threat model is application bugs, not a compromised process: code that could set
+  the bypass could set `app.tenant_id` as well.
+- The first version put the bypass in the `USING` clause of the one policy and relied on
+  `WITH CHECK` to keep it read-only. That covered INSERT and UPDATE, but DELETE is governed by
+  `USING` alone, so an unscoped delete inside `withoutTenancy()` removed every tenant's rows
+  and the docs could only forbid it "by rule". A later migration moved the bypass into the
+  `FOR SELECT` policy; the isolation proof now deletes inside a bypass for every table.
 
 The SQL is copied verbatim into every migration instead of coming from a shared helper. Editing a
 helper would silently change what an already applied migration does on a fresh database.

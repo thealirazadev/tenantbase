@@ -11,6 +11,10 @@
 - CI on PHP 8.3 and 8.4 with a 90% coverage gate.
 
 ### Fixed
+- `withoutTenancy()` is now read-only in the database, not only by convention: the bypass moved
+  out of the shared `USING` clause into a `FOR SELECT` policy (new migration). Before, an
+  unscoped DELETE inside the bypass removed every tenant's rows, because DELETE has no
+  `WITH CHECK`.
 - Jobs on the `deferred` and `background` queue connections now keep their tenant and wait for
   the request transaction: a tenant-aware job no longer fails with `MissingTenantContext` after
   the response, and a request that rolled back (including a validation redirect) no longer runs
