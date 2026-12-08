@@ -67,6 +67,11 @@ class ProjectController extends Controller
         Gate::authorize('delete', $project);
 
         DB::transaction(function () use ($project): void {
+            // The gauge first, like store() does: a create with the same name
+            // takes the counter and then waits on the deleted row, so taking
+            // the row first here would leave each request waiting for the other.
+            $this->meter->lock('projects');
+
             // Lock the row before deleting it. Two requests can bind the same
             // project (a double-clicked Delete); the second one waits here and
             // then finds nothing, instead of deleting zero rows and handing the

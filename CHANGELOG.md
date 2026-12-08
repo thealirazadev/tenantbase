@@ -21,6 +21,9 @@
   tables) are unaffected.
 
 ### Fixed
+- Deleting a project while another request created one with the same name could deadlock, and
+  PostgreSQL then failed one of the two requests. Deletes now lock the usage counter before
+  the row, the same order creates use (`UsageMeter::lock()`); member removal follows it too.
 - `withoutTenancy()` is now read-only in the database, not only by convention: the bypass moved
   out of the shared `USING` clause into a `FOR SELECT` policy (new migration). Before, an
   unscoped DELETE inside the bypass removed every tenant's rows, because DELETE has no

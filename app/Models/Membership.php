@@ -74,6 +74,10 @@ class Membership extends Model
      */
     public function removeFromWorkspace(): void
     {
+        // The member gauge first, then the rows it pays for, the order every
+        // metered write follows (see UsageMeter).
+        app(UsageMeter::class)->lock('members');
+
         // This row and every owner row, locked in id order like
         // assertAnotherOwner(), so concurrent changes queue on the same locks.
         $locked = static::query()

@@ -16,6 +16,12 @@ use TenantBase\Tenancy\Exceptions\PlanLimitExceeded;
  * exception and carry on (a controller turning it into a redirect) must wrap
  * the increment and the write it guards in DB::transaction(), so a failed
  * write also undoes its increment.
+ *
+ * Lock order: the counter row first, then the rows it pays for. A create takes
+ * the counter in increment() before it inserts; a delete must call lock()
+ * before it locks or deletes its row. Taken the other way round, a delete and
+ * a create with the same unique name each wait for the other: the create's
+ * insert waits on the deleted row, the delete's decrement on the counter.
  */
 class UsageMeter
 {
@@ -48,6 +54,20 @@ class UsageMeter
         }
 
         throw new PlanLimitExceeded($resource, $limit);
+    }
+
+    /**
+     * Lock a gauge's counter row for the rest of the transaction, so a delete
+     * queues behind (or ahead of) concurrent creates before it touches the row
+     * it is about to remove. See the lock order in the class comment.
+     */
+    public function lock(string $resource): void
+    {
+        DB::table(self::TABLE)
+            ->where('tenant_id', $this->tenantId())
+            ->where('resource', $resource)
+            ->lockForUpdate()
+            ->value('value');
     }
 
     /**

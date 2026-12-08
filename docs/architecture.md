@@ -253,6 +253,10 @@ Zero affected rows means the limit is reached (or the counter row is missing, a
 provisioning-invariant violation, logged as such): the request fails with `plan_limit_reached`
 and rolls back. The row lock taken by the UPDATE serializes concurrent creators. Deletion
 decrements with the mirror-image guarded UPDATE (`AND value > 0`) in the deleting transaction.
+Lock order is counter row first, then the rows it pays for: a delete calls
+`UsageMeter::lock()` before it locks and removes its row. The other order deadlocks a delete
+against a create of the same unique name (the insert waits on the deleted row, the decrement
+on the creator's counter lock).
 `TenantBase\Tenancy\UsageMeter` owns these statements. A controller that turns a failure into
 a redirect (so the request transaction still commits) wraps the increment and the guarded insert
 in one `DB::transaction()` savepoint, so a failed insert also returns its slot. A tenant whose
