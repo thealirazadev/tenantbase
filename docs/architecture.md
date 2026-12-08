@@ -98,6 +98,13 @@ waits for the commit and is dropped on rollback, otherwise a worker could run th
 its rows are visible, or for work that never happened. A `database` queue pointed at another
 connection (`DB_QUEUE_CONNECTION`) is not covered by the request transaction and defers too.
 `sync` stays immediate because it runs the job inline, inside the active tenant context.
+`deferred` and `background` run the job after the response (in-process, or in a child process),
+when the request's context and transaction are both gone. Laravel's own drivers build the
+payload only then, so a `TenantAware` job could not be stamped and failed with
+`MissingTenantContext`, and a job dispatched by a request that rolled back on a sub-400 response
+(a validation redirect) still ran. Tenancy swaps both drivers (`src/Tenancy/Queue`) for versions
+that build the payload at dispatch, inside the context, and hand it over only after the commit
+(`after_commit` true); a rollback discards it.
 
 ## The three nets
 

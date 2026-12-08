@@ -36,6 +36,9 @@ return [
     | writes the job row inside the same transaction, so it commits or rolls
     | back with the work that dispatched it and needs no deferral; on a
     | separate connection (DB_QUEUE_CONNECTION) it waits for the commit too.
+    | deferred and background run the job after the response; they wait for
+    | the commit as well, and tenancy builds their payload at dispatch so a
+    | tenant job keeps its tenant (TenantBase\Tenancy\Queue).
     | sync runs the job inline, inside the tenant context, and must not wait.
     |
     */
@@ -86,10 +89,12 @@ return [
 
         'deferred' => [
             'driver' => 'deferred',
+            'after_commit' => true,
         ],
 
         'background' => [
             'driver' => 'background',
+            'after_commit' => true,
         ],
 
         'failover' => [

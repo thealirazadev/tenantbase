@@ -11,6 +11,10 @@
 - CI on PHP 8.3 and 8.4 with a 90% coverage gate.
 
 ### Fixed
+- Jobs on the `deferred` and `background` queue connections now keep their tenant and wait for
+  the request transaction: a tenant-aware job no longer fails with `MissingTenantContext` after
+  the response, and a request that rolled back (including a validation redirect) no longer runs
+  the jobs it dispatched.
 - Route-model binding ran before the tenant context was set, so every `/{model}` URL failed
   with `MissingTenantContext`; the tenancy middleware now runs before `SubstituteBindings`.
 

@@ -4,6 +4,7 @@ namespace TenantBase\Tenancy;
 
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Foundation\Http\Kernel as HttpKernel;
+use Illuminate\Queue\QueueManager;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
@@ -15,6 +16,9 @@ use TenantBase\Tenancy\Http\Middleware\EnsureMembership;
 use TenantBase\Tenancy\Http\Middleware\ResolveTenant;
 use TenantBase\Tenancy\Http\Middleware\SetTenantContext;
 use TenantBase\Tenancy\Jobs\QueueTenancy;
+use TenantBase\Tenancy\Queue\TenantBackgroundQueue;
+use TenantBase\Tenancy\Queue\TenantDeferredQueue;
+use TenantBase\Tenancy\Queue\TenantQueueConnector;
 
 class TenancyServiceProvider extends ServiceProvider
 {
@@ -23,9 +27,14 @@ class TenancyServiceProvider extends ServiceProvider
         $this->app->singleton(Tenancy::class);
         $this->app->singleton(QueueTenancy::class);
 
-        // Stamp tenant jobs on push and reset context between worker jobs.
-        $this->callAfterResolving('queue', function (): void {
+        // Stamp tenant jobs on push and reset context between worker jobs. The
+        // after-response drivers are swapped for versions that stamp at
+        // dispatch and wait for the request transaction to commit.
+        $this->callAfterResolving('queue', function (QueueManager $manager): void {
             $this->app->make(QueueTenancy::class)->register($this->app->make('events'));
+
+            $manager->addConnector('deferred', fn () => new TenantQueueConnector(TenantDeferredQueue::class));
+            $manager->addConnector('background', fn () => new TenantQueueConnector(TenantBackgroundQueue::class));
         });
     }
 
