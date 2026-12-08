@@ -20,9 +20,10 @@ developer ergonomics; the database is the net that cannot be forgotten.
 
 ## Features
 
-Built today: isolation, tenants, projects, roles, members, and the tenant operator commands.
-Invitations, metering, the JSON API, and the tenant-aware cache and queues are designed in `docs/architecture.md` and
-`docs/api-contracts.md` but not yet built; see Status below.
+Built today: isolation, tenants, projects, roles, members, plan limits on the live project and
+member gauges, the tenant-aware cache and queues, and the tenant operator commands.
+Invitations, the monthly API-call quota and usage rollup, and the JSON API are designed in
+`docs/architecture.md` and `docs/api-contracts.md` but not yet built; see Status below.
 
 - Double-enforced isolation: `BelongsToTenant` global scope plus RLS policies keyed to a
   per-request `app.tenant_id` set with `SET LOCAL` semantics inside the request transaction.
@@ -118,8 +119,11 @@ php artisan tenant:unsuspend acme
 Built: the PostgreSQL foundation, central auth, tenant resolution and context, `memberships`
 and `projects` under row-level security, the Eloquent scope and route-binding check, atomic
 provisioning, `tenant:create`, `tenant:run`, `tenant:suspend` / `tenant:unsuspend`, project CRUD, role policies, the members screen with the
-last-owner guard, and the raw SQL isolation proof.
+last-owner guard, the raw SQL isolation proof, guarded usage gauges that enforce each plan's
+project and member limits, tenant-aware queued jobs (`TenantAware` plus
+`RestoreTenantContext`, pushed to external brokers only after the request commits), and the
+per-tenant cache (`Tenancy::cache()`).
 
-Not built yet: invitations, usage metering, the JSON API, tenant-aware queues and cache, and the
-metering commands (`tenant:usage`, the usage rollup).
+Not built yet: invitations, the monthly API-call quota and the usage rollup table, the JSON API
+and API tokens, and the metering commands (`tenant:usage`, the scheduled rollup).
 Their design is in `docs/architecture.md` and `docs/api-contracts.md`.
