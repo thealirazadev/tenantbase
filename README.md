@@ -32,17 +32,19 @@ Invitations, the monthly API-call quota and usage rollup, and the JSON API are d
 - Tenant resolution by subdomain (`{slug}.APP_DOMAIN`) with an `X-Tenant` header fallback for
   the API; disagreement between the two is a 400, never a guess.
 - Users are global; memberships join them to tenants with `owner` / `admin` / `member` roles;
-  email invitations with hashed, expiring, single-use tokens; the last owner is irremovable.
+  the last owner is irremovable. Planned: email invitations with hashed, expiring, single-use
+  tokens.
 - Atomic tenant provisioning: tenant, owner membership, and usage counters in one transaction.
-- Per-plan usage metering: live gauges for projects and members, a monthly quota for API calls,
-  enforced by single guarded SQL statements so concurrent requests cannot overshoot a limit,
-  plus a monthly rollup table for history.
+- Per-plan usage metering: live gauges for projects and members, enforced by single guarded SQL
+  statements so concurrent requests cannot overshoot a limit. Planned: a monthly quota for API
+  calls and a monthly rollup table for history.
 - Tenant-aware cache (key prefixing) and queues (tenant id serialized with each job, restored
   and verified in the worker inside a transaction).
 - A logged, greppable `withoutTenancy()` escape hatch for landlord queries, read-only for
   tenant data by construction: a write or row lock on a tenant table inside it throws.
   Per-tenant writes from a landlord loop go through `runAs()`.
-- Demo `projects` resource (web CRUD and JSON API) exercising every net, limit, and role.
+- Demo `projects` resource (web CRUD; the JSON API is planned) exercising every net, limit, and
+  role.
 - Artisan tooling: `tenant:create`, `tenant:run`, `tenant:suspend`/`unsuspend`, and (planned)
   `tenant:usage` with reconcile plus a scheduled monthly usage rollup.
 - A test suite whose flagship proves isolation with raw SQL, bypassing Eloquent entirely.
@@ -53,7 +55,8 @@ Invitations, the monthly API-call quota and usage rollup, and the JSON API are d
   package (`src/Tenancy`, namespace `TenantBase\Tenancy`).
 - PostgreSQL 16, required everywhere including tests: row-level security is the point. The app
   connects as a dedicated `NOSUPERUSER NOBYPASSRLS` role.
-- Laravel Sanctum (bundled) for API tokens; database drivers for queue, session, and cache.
+- Database drivers for queue, session, and cache. Laravel Sanctum for API tokens is planned with
+  the JSON API and is not installed yet.
 - Blade plus one static CSS file (no Node toolchain); Pest on PHPUnit; Laravel Pint.
 
 ## Database setup
