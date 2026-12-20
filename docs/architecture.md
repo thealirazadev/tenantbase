@@ -49,7 +49,7 @@ code path reaches tenant data without the correct context or an explicit, logged
   deployment. The cache store uses a second connection (`pgsql_cache`) so it stays outside the
   request transaction; allow up to two connections per web or worker process.
   `SESSION_DOMAIN=.APP_DOMAIN` so one login spans central and tenant subdomains.
-- **Laravel Sanctum (bundled)** - API tokens belong to users, not tenants; the tenant comes
+- **Laravel Sanctum (planned with the JSON API, not installed yet)** - API tokens belong to users, not tenants; the tenant comes
   from resolution plus a per-request membership check.
 - **Blade + one static CSS file** (no Node toolchain, see `docs/design.md`); **Pest on
   PHPUnit** against the real PostgreSQL test database; **Laravel Pint** for PSR-12.
