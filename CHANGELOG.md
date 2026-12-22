@@ -55,6 +55,8 @@
   (`Ada@Example.com` after `ada@example.com`) passed validation and then failed with a 500 on
   the unique index. The address is lowercased before validation, and a signup that loses the
   race to the index gets the usual "already taken" error.
+- The workspace picker linked to suspended workspaces, which answer every request with 403. They
+  are now listed as suspended, without a link.
 
 ## Initial foundation
 
