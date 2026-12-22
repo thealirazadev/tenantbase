@@ -59,3 +59,24 @@ it('logs the sanctioned bypass with its reason', function (): void {
         ))
         ->once();
 });
+
+it('marks a suspended workspace instead of linking to its 403 page', function (): void {
+    $acme = Tenant::factory()->create(['slug' => 'acme', 'name' => 'Acme Inc']);
+    $globex = Tenant::factory()->create(['slug' => 'globex', 'name' => 'Globex']);
+
+    foreach ([$acme, $globex] as $tenant) {
+        $this->tenancy->runAs($tenant, function () use ($tenant): void {
+            Membership::factory()->create(['tenant_id' => $tenant->id, 'user_id' => $this->user->id]);
+        });
+    }
+
+    $globex->forceFill(['suspended_at' => now()])->save();
+
+    $this->actingAs($this->user)
+        ->get('/')
+        ->assertOk()
+        ->assertSee('href="'.$acme->url().'"', false)
+        ->assertSee('Globex')
+        ->assertSee('suspended')
+        ->assertDontSee('href="'.$globex->url().'"', false);
+});

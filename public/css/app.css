@@ -309,7 +309,8 @@ tbody tr:last-child td {
     border-top: 1px solid var(--border);
 }
 
-.list-links a {
+.list-links a,
+.list-links .list-item {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -321,6 +322,15 @@ tbody tr:last-child td {
 
 .list-links a:hover {
     background: var(--bg);
+}
+
+.list-links .is-suspended {
+    color: var(--text-muted);
+}
+
+.badge-suspended {
+    background: #fee2e2;
+    color: #991b1b;
 }
 
 .sr-only {
