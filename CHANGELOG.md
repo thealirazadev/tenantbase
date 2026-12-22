@@ -47,6 +47,14 @@
   the jobs it dispatched.
 - Route-model binding ran before the tenant context was set, so every `/{model}` URL failed
   with `MissingTenantContext`; the tenancy middleware now runs before `SubstituteBindings`.
+- Changing a member's role checked the last-owner rule against the copy loaded at the start of
+  the request, so a member promoted to sole owner meanwhile could be demoted to leave the
+  workspace with no owner. Role changes now lock the member and owner rows and decide on the
+  current role, like member removal.
+- Registering with an address that differed from an existing account only in case
+  (`Ada@Example.com` after `ada@example.com`) passed validation and then failed with a 500 on
+  the unique index. The address is lowercased before validation, and a signup that loses the
+  race to the index gets the usual "already taken" error.
 
 ## Initial foundation
 
