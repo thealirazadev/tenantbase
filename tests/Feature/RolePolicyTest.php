@@ -152,3 +152,32 @@ it('checks the current role, not a stale copy, before removing a member', functi
         ->toThrow(LastOwnerException::class);
     expect(roleOfMember($stale))->toBe('owner');
 });
+
+it('checks the current role, not a stale copy, before demoting a member', function (): void {
+    // Loaded while still an admin...
+    $stale = $this->memberships['admin'];
+
+    // ...and in the meantime made the only owner by another request.
+    $this->tenancy->runAs($this->tenant, function (): void {
+        Membership::query()->findOrFail($this->memberships['admin']->id)->changeRole('owner');
+        Membership::query()->findOrFail($this->memberships['owner']->id)->changeRole('member');
+    });
+
+    expect(fn () => $this->tenancy->runAs($this->tenant, fn () => $stale->changeRole('admin')))
+        ->toThrow(LastOwnerException::class);
+    expect(roleOfMember($stale))->toBe('owner');
+});
+
+it('writes the new role even when the stale copy already shows it', function (): void {
+    // Loaded as a member, promoted to owner elsewhere, then demoted back to
+    // member through the stale copy while another owner exists.
+    $stale = $this->memberships['member'];
+
+    $this->tenancy->runAs($this->tenant, function (): void {
+        Membership::query()->findOrFail($this->memberships['member']->id)->changeRole('owner');
+    });
+
+    $this->tenancy->runAs($this->tenant, fn () => $stale->changeRole('member'));
+
+    expect(roleOfMember($stale))->toBe('member');
+});

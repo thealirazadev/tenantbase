@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Exceptions\LastOwnerException;
 use Database\Factories\MembershipFactory;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -56,14 +57,28 @@ class Membership extends Model
         return static::query()->where('user_id', $user->getKey())->value('role');
     }
 
+    /**
+     * Decides on the row as it is now, like removeFromWorkspace(): a copy
+     * loaded before another request promoted this member to sole owner must
+     * not demote them past the last-owner rule, and the new role is written
+     * even when the stale copy already shows it.
+     */
     public function changeRole(string $role): void
     {
-        if ($this->isOwner() && $role !== 'owner') {
-            $this->assertAnotherOwner();
+        $locked = $this->lockSelfAndOwners();
+        $current = $locked->firstWhere('id', $this->getKey());
+
+        if ($current === null) {
+            return;
         }
 
-        $this->role = $role;
-        $this->save();
+        if ($current->isOwner() && $role !== 'owner' && $locked->where('role', 'owner')->count() < 2) {
+            throw new LastOwnerException;
+        }
+
+        $current->role = $role;
+        $current->save();
+        $this->setRawAttributes($current->getAttributes(), true);
     }
 
     /**
@@ -78,13 +93,7 @@ class Membership extends Model
         // metered write follows (see UsageMeter).
         app(UsageMeter::class)->lock('members');
 
-        // This row and every owner row, locked in id order like
-        // assertAnotherOwner(), so concurrent changes queue on the same locks.
-        $locked = static::query()
-            ->where(fn ($query) => $query->whereKey($this->getKey())->orWhere('role', 'owner'))
-            ->orderBy('id')
-            ->lockForUpdate()
-            ->get();
+        $locked = $this->lockSelfAndOwners();
 
         $current = $locked->firstWhere('id', $this->getKey());
 
@@ -101,21 +110,19 @@ class Membership extends Model
     }
 
     /**
-     * Locks this workspace's owner rows for the rest of the request transaction,
-     * so two owners demoting each other at once cannot both pass the check.
+     * This row and every owner row, locked in id order for the rest of the
+     * request transaction, so two owners demoting or removing each other at
+     * once queue on the same locks instead of both passing the last-owner
+     * check (or deadlocking).
+     *
+     * @return Collection<int, static>
      */
-    private function assertAnotherOwner(): void
+    private function lockSelfAndOwners(): Collection
     {
-        // Lock every owner row (this one included) in id order, so concurrent
-        // changes queue on the same locks instead of deadlocking.
-        $ownerIds = static::query()
-            ->where('role', 'owner')
+        return static::query()
+            ->where(fn ($query) => $query->whereKey($this->getKey())->orWhere('role', 'owner'))
             ->orderBy('id')
             ->lockForUpdate()
-            ->pluck('id');
-
-        if ($ownerIds->reject(fn (int $id): bool => $id === $this->getKey())->isEmpty()) {
-            throw new LastOwnerException;
-        }
+            ->get();
     }
 }
