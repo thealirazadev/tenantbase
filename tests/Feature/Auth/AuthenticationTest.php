@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 it('registers a user and logs them in', function (): void {
@@ -21,6 +22,42 @@ it('registers a user and logs them in', function (): void {
 
 it('rejects a duplicate email at registration', function (): void {
     User::factory()->create(['email' => 'ada@example.com']);
+
+    $this->post('/register', [
+        'name' => 'Ada Lovelace',
+        'email' => 'ada@example.com',
+        'password' => 'correct-horse-battery',
+        'password_confirmation' => 'correct-horse-battery',
+    ])->assertSessionHasErrors('email');
+
+    $this->assertGuest();
+});
+
+it('rejects a duplicate email that differs only in case', function (): void {
+    User::factory()->create(['email' => 'ada@example.com']);
+
+    $this->post('/register', [
+        'name' => 'Ada Lovelace',
+        'email' => 'ADA@Example.com',
+        'password' => 'correct-horse-battery',
+        'password_confirmation' => 'correct-horse-battery',
+    ])->assertSessionHasErrors('email');
+
+    $this->assertGuest();
+    expect(User::query()->count())->toBe(1);
+});
+
+it('turns a registration that loses the email race into a field error', function (): void {
+    // Another signup with the same address commits between validation and insert.
+    User::creating(function (User $user): void {
+        DB::table('users')->insert([
+            'name' => 'Someone Else',
+            'email' => $user->email,
+            'password' => 'x',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    });
 
     $this->post('/register', [
         'name' => 'Ada Lovelace',
